@@ -1,0 +1,23 @@
+{
+  "platforms": {
+    "hunter": {
+      "api_key": "",
+      "enabled": true
+    },
+    "fofa": {
+      "api_key": "",
+      "email": "",
+      "enabled": false
+    },
+    "zoomeye": {
+      "api_key": "",
+      "enabled": false
+    }
+  },
+  "settings": {
+    "timeout": 10,
+    "delay": 1,
+    "page_size": 100,
+    "max_pages": 1
+  }
+}

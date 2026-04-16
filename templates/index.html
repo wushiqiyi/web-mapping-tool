@@ -1,0 +1,361 @@
+{% raw %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>网络测绘工具 - 百度统计提取器</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        [v-cloak] { display: none; }
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .card-shadow {
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+        }
+        .progress-bar {
+            transition: width 0.3s ease;
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div id="app" v-cloak>
+        <!-- 顶部导航 -->
+        <nav class="gradient-bg text-white shadow-lg">
+            <div class="container mx-auto px-6 py-4">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-3">
+                        <i class="fas fa-globe text-3xl"></i>
+                        <div>
+                            <h1 class="text-2xl font-bold">网络测绘工具</h1>
+                            <p class="text-sm opacity-90">百度统计 ID 自动提取器</p>
+                        </div>
+                    </div>
+                    <button @click="showSettings = true" class="bg-white bg-opacity-20 hover:bg-opacity-30 px-4 py-2 rounded-lg transition">
+                        <i class="fas fa-cog mr-2"></i>设置
+                    </button>
+                </div>
+            </div>
+        </nav>
+
+        <div class="container mx-auto px-6 py-8">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- 左侧：搜索配置 -->
+                <div class="lg:col-span-1">
+                    <div class="bg-white rounded-xl card-shadow p-6">
+                        <h2 class="text-xl font-bold mb-4 flex items-center">
+                            <i class="fas fa-search text-purple-600 mr-2"></i>
+                            搜索配置
+                        </h2>
+
+                        <!-- 平台选择 -->
+                        <div class="mb-4">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">测绘平台</label>
+                            <select v-model="selectedPlatform" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                                <option value="hunter">奇安信 Hunter</option>
+                                <option value="fofa">FOFA</option>
+                                <option value="zoomeye">ZoomEye</option>
+                            </select>
+                        </div>
+
+                        <!-- 搜索语法 -->
+                        <div class="mb-4">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">搜索语法</label>
+                            <textarea v-model="searchQuery" rows="4"
+                                class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent font-mono text-sm"
+                                placeholder='web.body="hm.src"&&web.title="关键词"'></textarea>
+                            <p class="text-xs text-gray-500 mt-1">
+                                <i class="fas fa-info-circle"></i>
+                                支持平台特定语法
+                            </p>
+                        </div>
+
+                        <!-- 快速模板 -->
+                        <div class="mb-4">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">快速模板</label>
+                            <div class="space-y-2">
+                                <button @click="applyTemplate('baidu')" class="w-full text-left px-3 py-2 bg-gray-50 hover:bg-gray-100 rounded-lg text-sm transition">
+                                    <i class="fas fa-code text-blue-500 mr-2"></i>百度统计 + 标题
+                                </button>
+                                <button @click="applyTemplate('domain')" class="w-full text-left px-3 py-2 bg-gray-50 hover:bg-gray-100 rounded-lg text-sm transition">
+                                    <i class="fas fa-globe text-green-500 mr-2"></i>指定域名搜索
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 操作按钮 -->
+                        <div class="space-y-2">
+                            <button @click="startTask" :disabled="isRunning"
+                                class="w-full bg-gradient-to-r from-purple-600 to-indigo-600 text-white py-3 rounded-lg font-medium hover:shadow-lg transition disabled:opacity-50 disabled:cursor-not-allowed">
+                                <i class="fas fa-play mr-2"></i>
+                                {{ isRunning ? '运行中...' : '开始提取' }}
+                            </button>
+                            <button @click="stopTask" v-if="isRunning"
+                                class="w-full bg-red-500 text-white py-3 rounded-lg font-medium hover:bg-red-600 transition">
+                                <i class="fas fa-stop mr-2"></i>停止任务
+                            </button>
+                            <button @click="analyzeResults" :disabled="status.results.length === 0 || isAnalyzing"
+                                class="w-full bg-gradient-to-r from-green-600 to-teal-600 text-white py-3 rounded-lg font-medium hover:shadow-lg transition disabled:opacity-50 disabled:cursor-not-allowed">
+                                <i class="fas fa-search mr-2"></i>
+                                {{ isAnalyzing ? '分析中...' : '源代码分析' }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右侧：结果展示 -->
+                <div class="lg:col-span-2">
+                    <!-- 进度卡片 -->
+                    <div class="bg-white rounded-xl card-shadow p-6 mb-6" v-if="isRunning || status.total > 0">
+                        <h2 class="text-xl font-bold mb-4 flex items-center">
+                            <i class="fas fa-chart-line text-green-600 mr-2"></i>
+                            实时进度
+                        </h2>
+
+                        <!-- 进度条 -->
+                        <div class="mb-4">
+                            <div class="flex justify-between text-sm text-gray-600 mb-2">
+                                <span>{{ status.progress }} / {{ status.total }}</span>
+                                <span>{{ progressPercent }}%</span>
+                            </div>
+                            <div class="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
+                                <div class="progress-bar bg-gradient-to-r from-green-400 to-blue-500 h-full rounded-full"
+                                    :style="{width: progressPercent + '%'}"></div>
+                            </div>
+                        </div>
+
+                        <!-- 统计信息 -->
+                        <div class="grid grid-cols-4 gap-4 mb-4">
+                            <div class="text-center p-3 bg-green-50 rounded-lg">
+                                <div class="text-2xl font-bold text-green-600">{{ status.success_count }}</div>
+                                <div class="text-xs text-gray-600">成功</div>
+                            </div>
+                            <div class="text-center p-3 bg-red-50 rounded-lg">
+                                <div class="text-2xl font-bold text-red-600">{{ status.fail_count }}</div>
+                                <div class="text-xs text-gray-600">失败</div>
+                            </div>
+                            <div class="text-center p-3 bg-blue-50 rounded-lg">
+                                <div class="text-2xl font-bold text-blue-600">{{ uniqueIds }}</div>
+                                <div class="text-xs text-gray-600">唯一ID</div>
+                            </div>
+                            <div class="text-center p-3 bg-purple-50 rounded-lg">
+                                <div class="text-2xl font-bold text-purple-600">{{ status.cached_count || 0 }}</div>
+                                <div class="text-xs text-gray-600">缓存</div>
+                            </div>
+                        </div>
+
+                        <!-- 当前处理 -->
+                        <div class="text-sm text-gray-600" v-if="isRunning">
+                            <i class="fas fa-spinner fa-spin mr-2"></i>
+                            正在处理: <span class="font-mono text-xs">{{ status.current_url }}</span>
+                        </div>
+                        <div class="text-sm text-green-600" v-else>
+                            <i class="fas fa-check-circle mr-2"></i>
+                            {{ status.message }}
+                        </div>
+                    </div>
+
+                    <!-- 结果表格 -->
+                    <div class="bg-white rounded-xl card-shadow p-6">
+                        <div class="flex justify-between items-center mb-4">
+                            <h2 class="text-xl font-bold flex items-center">
+                                <i class="fas fa-table text-blue-600 mr-2"></i>
+                                提取结果 ({{ status.results.length }})
+                            </h2>
+                            <div class="space-x-2" v-if="status.results.length > 0">
+                                <button @click="exportResults('csv')" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition text-sm">
+                                    <i class="fas fa-file-csv mr-1"></i>导出 CSV
+                                </button>
+                                <button @click="exportResults('json')" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition text-sm">
+                                    <i class="fas fa-file-code mr-1"></i>导出 JSON
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 筛选 -->
+                        <div class="mb-4">
+                            <input v-model="searchFilter" type="text" placeholder="搜索 URL 或统计 ID..."
+                                class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                        </div>
+
+                        <!-- 表格 -->
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm" v-if="filteredResults.length > 0">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-4 py-3 text-left font-medium text-gray-700">网站</th>
+                                        <th class="px-4 py-3 text-left font-medium text-gray-700">百度统计 ID</th>
+                                        <th class="px-4 py-3 text-left font-medium text-gray-700">状态</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-200">
+                                    <tr v-for="(result, index) in paginatedResults" :key="index" class="hover:bg-gray-50">
+                                        <td class="px-4 py-3">
+                                            <div class="flex items-center space-x-3">
+                                                <img :src="result.favicon_url || '/static/default-favicon.png'"
+                                                     class="w-4 h-4 rounded-sm flex-shrink-0"
+                                                     :alt="result.title"
+                                                     @error="$event.target.src='/static/default-favicon.png'">
+                                                <div class="min-w-0 flex-1">
+                                                    <div class="font-medium text-gray-900 truncate" :title="result.title">
+                                                        {{ result.title || '无标题' }}
+                                                    </div>
+                                                    <a :href="result.url" target="_blank"
+                                                       class="text-blue-600 hover:underline font-mono text-xs truncate block">
+                                                        {{ result.url }}
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="px-4 py-3">
+                                            <span class="font-mono text-xs" :class="result.baidu_stat_id !== 'N/A' ? 'text-green-600 font-medium' : 'text-gray-400'">
+                                                {{ result.baidu_stat_id }}
+                                            </span>
+                                        </td>
+                                        <td class="px-4 py-3">
+                                            <span class="px-2 py-1 rounded-full text-xs" :class="getStatusClass(result.status)">
+                                                {{ getStatusText(result.status) }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <div v-else class="text-center py-12 text-gray-400">
+                                <i class="fas fa-inbox text-4xl mb-3"></i>
+                                <p>暂无数据</p>
+                            </div>
+                        </div>
+
+                        <!-- 分页 -->
+                        <div class="flex justify-between items-center mt-4" v-if="totalPages > 1">
+                            <button @click="currentPage--" :disabled="currentPage === 1"
+                                class="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed">
+                                上一页
+                            </button>
+                            <span class="text-sm text-gray-600">第 {{ currentPage }} / {{ totalPages }} 页</span>
+                            <button @click="currentPage++" :disabled="currentPage === totalPages"
+                                class="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed">
+                                下一页
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 设置弹窗 -->
+        <div v-if="showSettings" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" @click.self="showSettings = false">
+            <div class="bg-white rounded-xl p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold">设置</h2>
+                    <button @click="showSettings = false" class="text-gray-400 hover:text-gray-600">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+
+                <!-- API 配置 -->
+                <div class="mb-6">
+                    <h3 class="text-lg font-semibold mb-3">API 配置</h3>
+
+                    <!-- Hunter -->
+                    <div class="mb-4 p-4 border border-gray-200 rounded-lg">
+                        <div class="flex items-center justify-between mb-2">
+                            <label class="font-medium">奇安信 Hunter</label>
+                            <input type="checkbox" v-model="config.platforms.hunter.enabled" class="w-5 h-5">
+                        </div>
+                        <input v-model="config.platforms.hunter.api_key" type="text" placeholder="API Key"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                    </div>
+
+                    <!-- FOFA -->
+                    <div class="mb-4 p-4 border border-gray-200 rounded-lg">
+                        <div class="flex items-center justify-between mb-2">
+                            <label class="font-medium">FOFA</label>
+                            <input type="checkbox" v-model="config.platforms.fofa.enabled" class="w-5 h-5">
+                        </div>
+                        <input v-model="config.platforms.fofa.email" type="email" placeholder="Email"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm mb-2">
+                        <input v-model="config.platforms.fofa.api_key" type="text" placeholder="API Key"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                    </div>
+
+                    <!-- ZoomEye -->
+                    <div class="mb-4 p-4 border border-gray-200 rounded-lg">
+                        <div class="flex items-center justify-between mb-2">
+                            <label class="font-medium">ZoomEye</label>
+                            <input type="checkbox" v-model="config.platforms.zoomeye.enabled" class="w-5 h-5">
+                        </div>
+                        <input v-model="config.platforms.zoomeye.api_key" type="text" placeholder="API Key"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                    </div>
+                </div>
+
+                <!-- 高级设置 -->
+                <div class="mb-6">
+                    <h3 class="text-lg font-semibold mb-3">高级设置</h3>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">请求超时 (秒)</label>
+                            <input v-model.number="config.settings.timeout" type="number" min="5" max="60"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">请求间隔 (秒)</label>
+                            <input v-model.number="config.settings.delay" type="number" min="0" max="10" step="0.5"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">每页数量</label>
+                            <input v-model.number="config.settings.page_size" type="number" min="10" max="100"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">最大页数</label>
+                            <input v-model.number="config.settings.max_pages" type="number" min="1" max="10"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 缓存管理 -->
+                <div class="mb-6">
+                    <h3 class="text-lg font-semibold mb-3">缓存管理</h3>
+                    <div class="p-4 border border-gray-200 rounded-lg">
+                        <div class="flex justify-between items-center mb-3">
+                            <div>
+                                <p class="text-sm text-gray-600">缓存可以避免重复的 API 调用，节省配额</p>
+                                <p class="text-xs text-gray-500">当前缓存条目: {{ cacheInfo.total_entries || 0 }}</p>
+                            </div>
+                            <button @click="clearCache" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm">
+                                清空缓存
+                            </button>
+                        </div>
+                        <div v-if="cacheInfo.cache_entries && cacheInfo.cache_entries.length > 0" class="space-y-2 max-h-32 overflow-y-auto">
+                            <div v-for="entry in cacheInfo.cache_entries.slice(0, 5)" :key="entry.key"
+                                class="text-xs bg-gray-50 p-2 rounded">
+                                <div class="font-medium">{{ entry.platform }}: {{ entry.query.substring(0, 50) }}...</div>
+                                <div class="text-gray-500">{{ entry.result_count }} 个结果 - {{ formatDate(entry.timestamp) }}</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-3">
+                    <button @click="showSettings = false" class="px-6 py-2 bg-gray-200 rounded-lg hover:bg-gray-300">
+                        取消
+                    </button>
+                    <button @click="saveConfig" class="px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700">
+                        保存
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/app.js"></script>
+</body>
+</html>
+{% endraw %}
